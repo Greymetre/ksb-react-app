@@ -1,6 +1,8 @@
 package com.fieldkonnect.ksb.location
 
+import android.annotation.SuppressLint
 import android.content.Intent
+import android.location.Location
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -12,6 +14,9 @@ import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.bridge.ReadableMap
 import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 
 class LocationTrackingModule(private val reactContext: ReactApplicationContext) :
   ReactContextBaseJavaModule(reactContext) {
@@ -100,6 +105,65 @@ class LocationTrackingModule(private val reactContext: ReactApplicationContext) 
       promise.reject("status_failed", error)
     }
   }
+
+  /**
+   * Reliable, Play-safe fake-GPS check: take a fresh fix from the Fused provider and read its
+   * mock flag (Location.isMock on API 31+, isFromMockProvider below). This is the only dependable
+   * way on modern Android — scanning installed apps is filtered away by package visibility on
+   * Android 11+. Resolves { available, isMock }. When a fix cannot be obtained (no permission,
+   * location off), available=false and isMock=false so the app does not lock the user out on a
+   * blank reading; the JS gate treats only a definite isMock=true as blocking.
+   */
+  @SuppressLint("MissingPermission")
+  @ReactMethod
+  fun getLocationIntegrity(promise: Promise) {
+    try {
+      if (!LocationPermissions.hasForeground(reactContext)) {
+        promise.resolve(buildIntegrity(available = false, isMock = false))
+        return
+      }
+      val fused = LocationServices.getFusedLocationProviderClient(reactContext)
+      val cts = CancellationTokenSource()
+      fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
+        .addOnSuccessListener { location ->
+          if (location != null) {
+            promise.resolve(buildIntegrity(available = true, isMock = isMock(location)))
+          } else {
+            // No fresh fix: fall back to the last known location before giving up.
+            fused.lastLocation
+              .addOnSuccessListener { last ->
+                if (last != null) promise.resolve(buildIntegrity(true, isMock(last)))
+                else promise.resolve(buildIntegrity(false, false))
+              }
+              .addOnFailureListener { promise.resolve(buildIntegrity(false, false)) }
+          }
+        }
+        .addOnFailureListener {
+          fused.lastLocation
+            .addOnSuccessListener { last ->
+              if (last != null) promise.resolve(buildIntegrity(true, isMock(last)))
+              else promise.resolve(buildIntegrity(false, false))
+            }
+            .addOnFailureListener { promise.resolve(buildIntegrity(false, false)) }
+        }
+    } catch (error: Exception) {
+      promise.reject("integrity_failed", error)
+    }
+  }
+
+  private fun isMock(location: Location): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      location.isMock
+    } else {
+      @Suppress("DEPRECATION")
+      location.isFromMockProvider
+    }
+
+  private fun buildIntegrity(available: Boolean, isMock: Boolean) =
+    Arguments.createMap().apply {
+      putBoolean("available", available)
+      putBoolean("isMock", isMock)
+    }
 
   @ReactMethod
   fun openBatteryOptimizationSettings(promise: Promise) {

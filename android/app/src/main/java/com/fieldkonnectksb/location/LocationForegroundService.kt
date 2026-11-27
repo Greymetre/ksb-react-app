@@ -213,12 +213,26 @@ class LocationForegroundService : Service() {
   }
 
   private fun onLocationCaptured(location: Location) {
+    // Drop faked fixes: a mock / fake-GPS app must never reach the live-tracking queue or the
+    // server. The in-app gate blocks the UI separately; this keeps the background feed clean too.
+    if (isMockLocation(location)) {
+      Log.w(TAG, "Mock location ignored: ${location.latitude}, ${location.longitude}")
+      return
+    }
     LocationStorage.enqueue(this, location.latitude, location.longitude)
     LocationStorage.markCaptured(this)
     Log.d(TAG, "Location captured: ${location.latitude}, ${location.longitude}")
     updateNotification("Location captured at ${LocationStorage.apiDateTime()}")
     syncPendingLocations(stopIfInactive = false)
   }
+
+  private fun isMockLocation(location: Location): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      location.isMock
+    } else {
+      @Suppress("DEPRECATION")
+      location.isFromMockProvider
+    }
 
   private fun syncPendingLocations(stopIfInactive: Boolean, onComplete: (() -> Unit)? = null) {
     workerHandler.post {

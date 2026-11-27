@@ -8,6 +8,7 @@ import {
   PermissionsAndroid,
 } from "react-native";
 import { ensureLocationConsent } from "../../components/LocationDisclosure/locationConsent";
+import { checkLocationIntegrity, requestIntegrityRecheck } from "../../services/locationIntegrity";
 
 interface Coords {
   latitude: number;
@@ -128,7 +129,17 @@ const useLocationHook = () => {
     );
   };
 
-  const successCallback = (position: any) => {
+  const successCallback = async (position: any) => {
+    // Never accept a fix from a faked location. If detected, surface the app-wide block and drop
+    // these coordinates so nothing (punch-in, check-in, order) can be done with a spoofed position.
+    const integrity = await checkLocationIntegrity();
+    if (integrity.blocked) {
+      requestIntegrityRecheck();
+      setCoords(null);
+      setLoading(false);
+      setError("Fake location detected");
+      return;
+    }
     setCoords({
       latitude: position.coords.latitude,
       longitude: position.coords.longitude,
