@@ -18,6 +18,7 @@ import Toast from 'react-native-toast-message';
 import AppText from '../../components/AppText/AppText';
 import { colors } from '../../utils/Colors';
 import { InvoiceAttachment, InvoiceDealer, InvoiceDetail, InvoiceItemLine, InvoiceRetailer, InvoiceScheme, QuantityPreview, SchemeProduct, invoiceApi } from '../../api/invoiceApi';
+import { LoyaltyAudience, audienceLabel } from './index';
 import {
   AttachmentTooLargeError,
   InvoiceAsset,
@@ -54,6 +55,9 @@ const NewInvoice = ({ navigation, route }: any) => {
   // Arrives from the detail popup when an invoice is being corrected. Only a pending or
   // held invoice ever gets here - the API says so too, not just the screen.
   const editing: InvoiceDetail | undefined = route?.params?.invoice;
+  // Retailer | Influencer: starts on the Loyalty tab it was opened from, and picks from that list.
+  const [audience, setAudience] = useState<LoyaltyAudience>(route?.params?.audience === 'influencer' ? 'influencer' : 'retailer');
+  const member = audienceLabel(audience);
   const [retailers, setRetailers] = useState<InvoiceRetailer[]>([]);
   const [retailer, setRetailer] = useState<InvoiceRetailer | null>(
     editing
@@ -64,6 +68,7 @@ const NewInvoice = ({ navigation, route }: any) => {
           mobile: editing.mobile,
           city: editing.city,
           address: null,
+          audience: route?.params?.audience === 'influencer' ? 'influencer' : 'retailer',
         }
       : null,
   );
@@ -139,18 +144,18 @@ const NewInvoice = ({ navigation, route }: any) => {
     if (page === 1) setRetailersLoading(true);
     else setRetailersLoadingMore(true);
     try {
-      const result = await invoiceApi.retailers(term, page);
+      const result = await invoiceApi.retailers(term, page, 20, audience);
       setRetailers(old => (page === 1 ? result.items : [...old, ...result.items]));
       setRetailersHasMore(result.hasMore);
       setRetailersPage(page);
     } catch (error) {
-      Toast.show({ type: 'error', position: 'top', text1: apiErrorMessage(error, 'Unable to load your retailers') });
+      Toast.show({ type: 'error', position: 'top', text1: apiErrorMessage(error, `Unable to load your ${member.toLowerCase()}s`) });
       if (page === 1) setRetailers([]);
     } finally {
       setRetailersLoading(false);
       setRetailersLoadingMore(false);
     }
-  }, []);
+  }, [audience, member]);
 
   // Only while the picker is open, and never on every keystroke.
   useEffect(() => {
@@ -287,9 +292,9 @@ const NewInvoice = ({ navigation, route }: any) => {
   };
 
   const submit = async () => {
-    if (!retailer) return Toast.show({ type: 'error', position: 'top', text1: 'Please select a retailer' });
+    if (!retailer) return Toast.show({ type: 'error', position: 'top', text1: `Please select a ${member.toLowerCase()}` });
     if (dealers.length > 1 && !dealer)
-      return Toast.show({ type: 'error', position: 'top', text1: 'This retailer has more than one dealer - select one' });
+      return Toast.show({ type: 'error', position: 'top', text1: `This ${member.toLowerCase()} has more than one dealer - select one` });
     if (!invoiceNumber.trim()) return Toast.show({ type: 'error', position: 'top', text1: 'Invoice number is required' });
     if (!scheme) return Toast.show({ type: 'error', position: 'top', text1: 'Please select a scheme' });
 
@@ -355,10 +360,23 @@ const NewInvoice = ({ navigation, route }: any) => {
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={styles.card}>
-          <AppText size={12} family="InterSemiBold" color="black" opacity={0.5} style={styles.label}>RETAILER *</AppText>
+          <View style={styles.audienceRow}>
+            {(['retailer', 'influencer'] as LoyaltyAudience[]).map(key => {
+              const active = audience === key;
+              return (
+                <Pressable key={key} style={[styles.audienceChip, active && styles.audienceChipActive]}
+                  onPress={() => { if (active) return; setAudience(key); setRetailer(null); setRetailers([]); }}>
+                  <AppText size={12.5} family={active ? 'InterSemiBold' : 'InterMedium'} color={active ? colors.primary : 'black'} opacity={active ? 1 : 0.6}>
+                    {audienceLabel(key)}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </View>
+          <AppText size={12} family="InterSemiBold" color="black" opacity={0.5} style={styles.label}>{member.toUpperCase()} *</AppText>
           <Pressable style={styles.field} onPress={() => { setPicker('retailer'); setSearch(''); }}>
             <AppText size={13.5} family="InterMedium" color="black" opacity={retailer ? 0.9 : 0.35} numLines={1}>
-              {retailer ? `${retailer.ownerName} · ${retailer.shopName}` : 'Select retailer'}
+              {retailer ? `${retailer.ownerName} · ${retailer.shopName}` : `Select ${member.toLowerCase()}`}
             </AppText>
             <AppText size={13} color="black" opacity={0.4}>⌄</AppText>
           </Pressable>
@@ -376,7 +394,7 @@ const NewInvoice = ({ navigation, route }: any) => {
               ) : dealers.length > 1 ? (
                 <Pressable style={styles.field} onPress={() => setPicker('dealer')}>
                   <AppText size={13.5} family="InterMedium" color="black" opacity={dealer ? 0.9 : 0.35} numLines={1}>
-                    {dealer ? dealer.firmName : 'This retailer has more than one dealer - select one'}
+                    {dealer ? dealer.firmName : `This ${member.toLowerCase()} has more than one dealer - select one`}
                   </AppText>
                   <AppText size={13} color="black" opacity={0.4}>⌄</AppText>
                 </Pressable>
@@ -397,7 +415,7 @@ const NewInvoice = ({ navigation, route }: any) => {
                 </View>
               ) : (
                 <View style={styles.field}>
-                  <AppText size={12.5} color="black" opacity={0.4}>No dealer is mapped to this retailer</AppText>
+                  <AppText size={12.5} color="black" opacity={0.4}>No dealer is mapped to this {member.toLowerCase()}</AppText>
                 </View>
               )}
             </View>
@@ -448,7 +466,7 @@ const NewInvoice = ({ navigation, route }: any) => {
           <AppText size={12} family="InterSemiBold" color="black" opacity={0.5} style={[styles.label, { marginTop: 16 }]}>SCHEME *</AppText>
           <Pressable style={styles.field} onPress={() => retailer && schemes.length > 0 && setPicker('scheme')}>
             <AppText size={13.5} family="InterMedium" color="black" opacity={scheme ? 0.9 : 0.35} numLines={1}>
-              {!retailer ? 'First select a retailer' : scheme ? scheme.name : schemes.length ? 'Select eligible scheme' : 'No eligible scheme for this date'}
+              {!retailer ? `First select a ${member.toLowerCase()}` : scheme ? scheme.name : schemes.length ? 'Select eligible scheme' : 'No eligible scheme for this date'}
             </AppText>
             <AppText size={13} color="black" opacity={0.4}>⌄</AppText>
           </Pressable>
@@ -619,7 +637,7 @@ const NewInvoice = ({ navigation, route }: any) => {
           />
           <View style={[styles.sheet, sheetLift > 0 && [{ marginBottom: sheetLift }, styles.sheetWithKeyboard]]}>
             <AppText size={16} family="InterSemiBold" color="black" style={{ marginBottom: 12 }}>
-              {picker === 'retailer' ? 'Select retailer' : picker === 'dealer' ? 'Select dealer' : picker === 'product' ? 'Select product' : 'Select scheme'}
+              {picker === 'retailer' ? `Select ${member.toLowerCase()}` : picker === 'dealer' ? 'Select dealer' : picker === 'product' ? 'Select product' : 'Select scheme'}
             </AppText>
 
             {picker === 'retailer' || picker === 'product' ? (

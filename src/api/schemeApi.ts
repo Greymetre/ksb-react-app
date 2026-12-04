@@ -139,8 +139,8 @@ const toCard = (row: any): SchemeCard => {
 };
 
 export const schemeApi = {
-  async list(): Promise<SchemeCard[]> {
-    const response = await axiosClient.get('api/field/schemes');
+  async list(audience?: 'retailer' | 'influencer'): Promise<SchemeCard[]> {
+    const response = await axiosClient.get('api/field/schemes', { params: { audience } });
     return (response.data?.schemes || []).map(toCard);
   },
 

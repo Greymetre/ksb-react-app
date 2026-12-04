@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import type { LoyaltyAudience } from './index';
 import { ActivityIndicator, FlatList, Modal, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import Toast from 'react-native-toast-message';
 import AppText from '../../components/AppText/AppText';
@@ -30,7 +31,7 @@ const areaLine = (scheme: SchemeCard) => {
  * or state only reaches the people working that area, which is decided by the API - the
  * screen shows what it is given.
  */
-const SchemeList = () => {
+const SchemeList = ({ audience = 'retailer' }: { audience?: LoyaltyAudience }) => {
   const [schemes, setSchemes] = useState<SchemeCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -42,7 +43,7 @@ const SchemeList = () => {
 
   const load = useCallback(async () => {
     try {
-      setSchemes(await schemeApi.list());
+      setSchemes(await schemeApi.list(audience));
     } catch (error) {
       Toast.show({ type: 'error', position: 'top', text1: apiErrorMessage(error, 'Unable to load schemes') });
       setSchemes([]);
@@ -96,7 +97,7 @@ const SchemeList = () => {
           <View style={styles.emptyWrap}>
             <AppText size={15} family="InterSemiBold" color="black" opacity={0.7} align="center">No schemes yet</AppText>
             <AppText size={12} color="black" opacity={0.45} align="center">
-              Schemes running for your retailers' area will appear here.
+              Schemes running for your {audience === 'influencer' ? 'influencers' : 'retailers'}' area will appear here.
             </AppText>
           </View>
         }
@@ -200,7 +201,7 @@ const SchemeList = () => {
                   <View style={styles.statRow}>
                     {[
                       { label: 'Invoices', value: String(detail.performance.invoiceCount) },
-                      { label: 'Retailers', value: String(detail.performance.retailerCount) },
+                      { label: audience === 'influencer' ? 'Influencers' : 'Retailers', value: String(detail.performance.retailerCount) },
                       { label: 'Points earned', value: String(Math.round(detail.performance.pointsEarned)) },
                     ].map(stat => (
                       <View key={stat.label} style={styles.statCard}>

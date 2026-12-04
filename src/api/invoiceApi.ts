@@ -65,6 +65,8 @@ export type InvoiceRetailer = {
   mobile: string;
   city: string | null;
   address: string | null;
+  /** 'retailer' or 'influencer'. */
+  audience: 'retailer' | 'influencer';
 };
 
 export type InvoiceDealer = {
@@ -188,9 +190,10 @@ const toListItem = (row: any): InvoiceListItem => ({
 });
 
 export const invoiceApi = {
-  async list(params: { page?: number; pageSize?: number; search?: string; status?: number | null }) {
+  async list(params: { page?: number; pageSize?: number; search?: string; status?: number | null; audience?: 'retailer' | 'influencer' }) {
     const response = await axiosClient.get('api/field/invoices', {
       params: {
+        audience: params.audience,
         page: params.page || 1,
         page_size: params.pageSize || 10,
         search: params.search?.trim() || undefined,
@@ -252,9 +255,9 @@ export const invoiceApi = {
    * rows for a manager, which no phone can draw, so the picker asks for twenty at a time
    * and lets the typing do the narrowing.
    */
-  async retailers(search = '', page = 1, pageSize = 20): Promise<{ items: InvoiceRetailer[]; hasMore: boolean }> {
+  async retailers(search = '', page = 1, pageSize = 20, audience?: 'retailer' | 'influencer'): Promise<{ items: InvoiceRetailer[]; hasMore: boolean }> {
     const response = await axiosClient.get('api/field/invoice-retailers', {
-      params: { search: search.trim() || undefined, page, page_size: pageSize },
+      params: { search: search.trim() || undefined, page, page_size: pageSize, audience },
     });
     return {
       items: (response.data?.retailers || []).map((row: any) => ({
@@ -264,6 +267,7 @@ export const invoiceApi = {
         mobile: text(row?.mobile),
         city: nullableText(row?.city),
         address: nullableText(row?.address),
+        audience: row?.customer_type === 'influencer' ? 'influencer' : 'retailer',
       })),
       hasMore: response.data?.pagination?.has_more === true,
     };

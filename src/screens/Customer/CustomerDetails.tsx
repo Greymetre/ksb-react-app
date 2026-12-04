@@ -328,7 +328,7 @@ const CustomerDetails = ({ navigation, route }: CustomerDetailsProps) => {
     routeItem?.type,
     routeItem?.customer_type,
     routeItem?.customertype_name,
-  ].some(value => typeof value === 'string' && /retailer/i.test(value));
+  ].some(value => typeof value === 'string' && /retailer|influencer/i.test(value));
 
   const handleLocation = async () => {
     const gps = customerData?.gps_location?.trim();

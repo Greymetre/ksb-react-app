@@ -8,6 +8,8 @@ import SchemeList from './SchemeList';
 import { loyaltyTabStyles as styles } from './styles';
 
 type Tab = 'schemes' | 'invoices' | 'kyc';
+export type LoyaltyAudience = 'retailer' | 'influencer';
+export const audienceLabel = (audience: LoyaltyAudience) => (audience === 'influencer' ? 'Influencer' : 'Retailer');
 
 /**
  * Loyalty, reached from the dashboard tile. Three tabs: what is running, what has been
@@ -16,6 +18,8 @@ type Tab = 'schemes' | 'invoices' | 'kyc';
  */
 const Loyalty = ({ navigation }: any) => {
   const [tab, setTab] = useState<Tab>('schemes');
+  // Retailers and influencers are kept apart, as in the CRM; the choice holds across the tabs.
+  const [audience, setAudience] = useState<LoyaltyAudience>('retailer');
 
   const tabs: { key: Tab; label: string }[] = [
     { key: 'schemes', label: 'Schemes' },
@@ -25,7 +29,7 @@ const Loyalty = ({ navigation }: any) => {
 
   return (
     <View style={styles.container}>
-      <View style={styles.tabBar}>
+      <View style={[styles.tabBar, { marginBottom: 0 }]}>
         {tabs.map(item => {
           const active = tab === item.key;
           return (
@@ -42,8 +46,23 @@ const Loyalty = ({ navigation }: any) => {
         })}
       </View>
 
+      <View style={styles.audienceBar}>
+        {(['retailer', 'influencer'] as LoyaltyAudience[]).map(key => {
+          const active = audience === key;
+          return (
+            <Pressable key={key} style={[styles.audienceChip, active && styles.audienceChipActive]} onPress={() => setAudience(key)}>
+              <AppText size={12.5} family={active ? 'InterSemiBold' : 'InterMedium'} color={active ? colors.primary : 'black'} opacity={active ? 1 : 0.6}>
+                {audienceLabel(key)}s
+              </AppText>
+            </Pressable>
+          );
+        })}
+      </View>
+
       <View style={{ flex: 1 }}>
-        {tab === 'schemes' ? <SchemeList /> : tab === 'invoices' ? <InvoiceList navigation={navigation} /> : <KycList navigation={navigation} />}
+        {tab === 'schemes' ? <SchemeList key={`schemes-${audience}`} audience={audience} />
+          : tab === 'invoices' ? <InvoiceList key={`invoices-${audience}`} navigation={navigation} audience={audience} />
+          : <KycList key={`kyc-${audience}`} navigation={navigation} audience={audience} />}
       </View>
     </View>
   );

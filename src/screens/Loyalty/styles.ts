@@ -31,6 +31,13 @@ export const loyaltyTabStyles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 2,
   },
+  /* Retailer | Influencer: a lighter second row, so it reads as a filter on the tab above. */
+  audienceBar: { flexDirection: 'row', marginHorizontal: 16, marginTop: 8, gap: 8 },
+  audienceChip: {
+    flex: 1, height: 34, borderRadius: 17, borderWidth: 1, borderColor: '#D5DCE7',
+    backgroundColor: 'white', alignItems: 'center', justifyContent: 'center',
+  },
+  audienceChipActive: { borderColor: colors.primary, backgroundColor: colors.orangeSoft },
 });
 
 export const schemeStyles = StyleSheet.create({
@@ -207,6 +214,12 @@ export const invoiceStyles = StyleSheet.create({
 });
 
 export const invoiceFormStyles = StyleSheet.create({
+  audienceRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  audienceChip: {
+    flex: 1, height: 34, borderRadius: 17, borderWidth: 1, borderColor: '#D5DCE7',
+    backgroundColor: 'white', alignItems: 'center', justifyContent: 'center',
+  },
+  audienceChipActive: { borderColor: colors.primary, backgroundColor: colors.orangeSoft },
   container: { flex: 1, backgroundColor: 'transparent' },
   content: { padding: 16, paddingBottom: 130 },
   card: { ...card, padding: 16, marginBottom: 14 },

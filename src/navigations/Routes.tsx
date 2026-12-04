@@ -193,7 +193,7 @@ const Routes = () => {
 
         <Stack.Screen name='RetailerKyc' component={RetailerKyc} options={{
           headerShown: true,
-          title: 'Retailer KYC'
+          title: 'Customer KYC'
         }} />
 
         <Stack.Screen name='CustomerList' component={CustomerList} options={{

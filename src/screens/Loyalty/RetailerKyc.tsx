@@ -145,7 +145,7 @@ const RetailerKyc = ({ navigation, route }: any) => {
     return (
       <View style={styles.center}>
         <AppText size={15} family="InterSemiBold" color={colors.navy}>KYC unavailable</AppText>
-        <AppText size={12} color="#64748B" style={{ marginTop: 4 }}>Unable to load this retailer's KYC details.</AppText>
+        <AppText size={12} color="#64748B" style={{ marginTop: 4 }}>Unable to load this customer's KYC details.</AppText>
       </View>
     );
   }

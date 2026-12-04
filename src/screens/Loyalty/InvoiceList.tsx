@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import type { LoyaltyAudience } from './index';
 import {
   ActivityIndicator,
   Alert,
@@ -54,7 +55,7 @@ const shortDate = (value?: string | null) => {
  * anyone reporting to them. The list is what the API returns; nothing is filtered
  * again here, so what is counted on top is always what is listed below.
  */
-const InvoiceList = ({ navigation }: any) => {
+const InvoiceList = ({ navigation, audience = 'retailer' }: { navigation: any; audience?: LoyaltyAudience }) => {
   const [items, setItems] = useState<InvoiceListItem[]>([]);
   const [summary, setSummary] = useState<InvoiceSummary | null>(null);
   const [total, setTotal] = useState(0);
@@ -78,7 +79,7 @@ const InvoiceList = ({ navigation }: any) => {
   const load = useCallback(
     async (nextPage: number, mode: 'replace' | 'append') => {
       try {
-        const result = await invoiceApi.list({ page: nextPage, pageSize: PAGE_SIZE, search, status });
+        const result = await invoiceApi.list({ page: nextPage, pageSize: PAGE_SIZE, search, status, audience });
         setItems(old => (mode === 'append' ? [...old, ...result.items] : result.items));
         setSummary(result.summary);
         setTotal(result.total);
@@ -126,7 +127,7 @@ const InvoiceList = ({ navigation }: any) => {
     if (!selected) return;
     const invoice = selected;
     setSelected(null);
-    navigation.navigate('LoyaltyNewInvoice', { invoice });
+    navigation.navigate('LoyaltyNewInvoice', { invoice, audience });
   }, [navigation, selected]);
 
   const deleteInvoice = useCallback(() => {
@@ -176,7 +177,7 @@ const InvoiceList = ({ navigation }: any) => {
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Search retailer, shop or invoice number"
+            placeholder={`Search ${audience === 'influencer' ? 'influencer' : 'retailer'}, shop or invoice number`}
             placeholderTextColor="#9AA5B1"
             style={styles.searchInput}
           />
@@ -289,7 +290,7 @@ const InvoiceList = ({ navigation }: any) => {
       )}
 
       {canCreate ? (
-        <Pressable style={styles.fab} onPress={() => navigation.navigate('LoyaltyNewInvoice')}>
+        <Pressable style={styles.fab} onPress={() => navigation.navigate('LoyaltyNewInvoice', { audience })}>
           <AppText size={30} color="white" family="InterLight">+</AppText>
         </Pressable>
       ) : null}

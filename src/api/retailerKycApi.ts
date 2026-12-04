@@ -117,10 +117,11 @@ export const retailerKycApi = {
 
 /** The active-retailer list the KYC tab shows: the field app's retailer listing, narrowed to
  *  retailers with at least one loyalty invoice. */
-export const listActiveRetailers = async (params: { page: number; search: string; kyc: string | null }) => {
+export const listActiveRetailers = async (params: { page: number; search: string; kyc: string | null; audience?: 'retailer' | 'influencer' }) => {
   const { data } = await axiosClient.get(API_ENDPOINT.SECONDARY_CUSTOMER, {
     params: {
-      type: 'RETAILER',
+      type: 'LOYALTY',
+      audience: params.audience,
       invoice_active: 1,
       page: params.page,
       global_search: params.search.trim() || undefined,
@@ -131,9 +132,9 @@ export const listActiveRetailers = async (params: { page: number; search: string
   return { items: (page.data ?? []) as any[], total: Number(page.total ?? 0) };
 };
 
-export const kycSummary = async (): Promise<Record<string, number>> => {
+export const kycSummary = async (audience?: 'retailer' | 'influencer'): Promise<Record<string, number>> => {
   const { data } = await axiosClient.get(`${API_ENDPOINT.SECONDARY_CUSTOMER}/kyc-summary`, {
-    params: { type: 'RETAILER', invoice_active: 1 },
+    params: { type: 'LOYALTY', invoice_active: 1, audience },
   });
   return data?.data ?? {};
 };

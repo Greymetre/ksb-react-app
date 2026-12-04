@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { LoyaltyAudience } from './index';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, TextInput, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import Toast from 'react-native-toast-message';
@@ -33,7 +34,9 @@ const tileOf = (key: string) => TILES.find(tile => tile.key === key) ?? STAGES[3
  * the server applies that scope. A stage tile narrows the list to that stage; tapping it again
  * clears it. A retailer opens its KYC for editing.
  */
-const KycList = ({ navigation }: any) => {
+const KycList = ({ navigation, audience = 'retailer' }: { navigation: any; audience?: LoyaltyAudience }) => {
+  const member = audience === 'influencer' ? 'Influencer' : 'Retailer';
+  const members = `${member.toLowerCase()}s`;
   const [items, setItems] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -50,14 +53,14 @@ const KycList = ({ navigation }: any) => {
     async (nextPage: number, mode: 'replace' | 'append') => {
       const id = ++requestId.current;
       try {
-        const result = await listActiveRetailers({ page: nextPage, search, kyc: stage });
+        const result = await listActiveRetailers({ page: nextPage, search, kyc: stage, audience });
         if (id !== requestId.current) return;
         setItems(old => (mode === 'append' ? [...old, ...result.items] : result.items));
         setTotal(result.total);
         setPage(nextPage);
       } catch (error) {
         if (id !== requestId.current) return;
-        Toast.show({ type: 'error', position: 'top', text1: apiErrorMessage(error, 'Unable to load retailers') });
+        Toast.show({ type: 'error', position: 'top', text1: apiErrorMessage(error, `Unable to load ${members}`) });
         if (mode === 'replace') setItems([]);
       } finally {
         if (id === requestId.current) {
@@ -72,7 +75,7 @@ const KycList = ({ navigation }: any) => {
 
   const loadSummary = useCallback(async () => {
     try {
-      setSummary(await kycSummary());
+      setSummary(await kycSummary(audience));
     } catch {
       // A count that cannot be fetched is not worth an error toast over the list.
       setSummary({});
@@ -115,7 +118,7 @@ const KycList = ({ navigation }: any) => {
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Search retailer, mobile or code"
+            placeholder={`Search ${member.toLowerCase()}, mobile or code`}
             placeholderTextColor="#9AA5B1"
             style={styles.searchInput}
           />
@@ -128,7 +131,7 @@ const KycList = ({ navigation }: any) => {
       </View>
 
       <AppText size={12} family="InterSemiBold" color="black" opacity={0.6} style={{ marginHorizontal: 16, marginTop: 12 }}>
-        Active Retailer KYC
+        Active {member} KYC
       </AppText>
       {tileRows.map((row, rowIndex) => (
         <View key={rowIndex} style={[styles.summaryRow, { marginTop: rowIndex === 0 ? 8 : 7 }]}>
@@ -185,16 +188,16 @@ const KycList = ({ navigation }: any) => {
           ListEmptyComponent={
             <View style={{ alignItems: 'center', paddingTop: 50, paddingHorizontal: 30 }}>
               <AppText size={15} family="InterSemiBold" color="black" opacity={0.7} align="center">
-                No retailers found
+                No {members} found
               </AppText>
               <AppText size={12} color="black" opacity={0.45} align="center">
-                {stage === 'rejected' ? 'No active retailer has a rejected document.' : stage ? `No active retailer is at ${tileOf(stage).label}.` : 'Retailers with at least one loyalty invoice appear here.'}
+                {stage === 'rejected' ? `No active ${member.toLowerCase()} has a rejected document.` : stage ? `No active ${member.toLowerCase()} is at ${tileOf(stage).label}.` : `${member}s with at least one loyalty invoice appear here.`}
               </AppText>
             </View>
           }
           renderItem={({ item }) => {
             const itemStage = stageOf(item.kyc_stage);
-            const name = item.shop_name || item.owner_name || 'Retailer';
+            const name = item.shop_name || item.owner_name || 'Customer';
             return (
               <Pressable
                 style={({ pressed }) => [styles.invoiceCard, pressed && { opacity: 0.75 }]}

@@ -173,7 +173,7 @@ const RetailerLoyalty = ({ navigation, route }: any) => {
 
           <View style={{ marginTop: 8 }}>
             <AppText size={20} color={colors.white} family="InterBold" numLines={2} lineHeight={27}>
-              {retailer?.name || customerName || 'Retailer'}
+              {retailer?.name || customerName || 'Customer'}
             </AppText>
           </View>
           <View style={{ marginTop: 3 }}>

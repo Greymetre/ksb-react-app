@@ -175,7 +175,7 @@ const RetailerSchemeDetail = ({ route }: any) => {
 
       <View style={local.section}>
         <AppText size={12.5} color="#64748B" family="InterMedium" lineHeight={18} numLines={2}>
-          {retailer?.name || 'Retailer'}
+          {retailer?.name || 'Customer'}
           {retailer?.dealer_name ? `  ·  Dealer: ${retailer.dealer_name}` : ''}
         </AppText>
       </View>
