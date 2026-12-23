@@ -165,6 +165,24 @@ class LocationTrackingModule(private val reactContext: ReactApplicationContext) 
       putBoolean("isMock", isMock)
     }
 
+  /** The two phone settings live tracking depends on: location "Allow all the time" and the app
+   *  left out of battery optimisation (otherwise many phones stop it once the screen is off). */
+  @ReactMethod
+  fun getTrackingHealth(promise: Promise) {
+    try {
+      val powerManager = reactContext.getSystemService(PowerManager::class.java)
+      val batteryUnrestricted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+        powerManager.isIgnoringBatteryOptimizations(reactContext.packageName)
+      promise.resolve(Arguments.createMap().apply {
+        putBoolean("foregroundLocation", LocationPermissions.hasForeground(reactContext))
+        putBoolean("backgroundLocation", LocationPermissions.hasBackground(reactContext))
+        putBoolean("batteryUnrestricted", batteryUnrestricted)
+      })
+    } catch (error: Exception) {
+      promise.reject("health_failed", error)
+    }
+  }
+
   @ReactMethod
   fun openBatteryOptimizationSettings(promise: Promise) {
     try {

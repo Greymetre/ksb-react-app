@@ -16,7 +16,10 @@ import { formatDateTimeForApi } from '../utils/dateTime';
 import { createMMKV } from 'react-native-mmkv';
 import { ensureLocationConsent } from '../components/LocationDisclosure/locationConsent';
 
-const LOCATION_SYNC_INTERVAL_MS = 7 * 60 * 1000;
+const LOCATION_SYNC_INTERVAL_MS = 12 * 60 * 1000;
+// The last-captured time is stamped a little after the timer fires; without this allowance every
+// other tick was skipped and points landed at twice the interval.
+const CAPTURE_ALLOWANCE_MS = 90 * 1000;
 const ANDROID_PERMISSION_SETUP_SHOWN_KEY = 'android_live_location_permission_setup_shown_v1';
 
 const { LocationTracking } = NativeModules;
@@ -30,6 +33,7 @@ let iosWatchId: number | null = null;
 let netInfoUnsubscribe: NetInfoSubscription | null = null;
 let appStateSubscription: { remove: () => void } | null = null;
 let backgroundPermissionAlertShown = false;
+let trackingHealthAlertShown = false;
 
 type GeoPosition = {
   coords: {
@@ -116,6 +120,38 @@ const requestAndroidPermission = async () => {
   return hasForegroundLocation;
 };
 
+/**
+ * After punch-in, tell the user (once per app start) when a phone setting will stop live tracking
+ * while the screen is off: location not set to "Allow all the time", or the app under battery
+ * optimisation. Until now this failed silently and the user's live track stayed empty.
+ */
+const warnIfTrackingSettingsMissing = async () => {
+  if (Platform.OS !== 'android' || trackingHealthAlertShown || backgroundPermissionAlertShown) return;
+  if (!LocationTracking?.getTrackingHealth) return;
+  try {
+    const health = await LocationTracking.getTrackingHealth();
+    const missing: string[] = [];
+    if (!health?.backgroundLocation) missing.push('Location: Allow all the time');
+    if (!health?.batteryUnrestricted) missing.push('Battery: Unrestricted (no battery optimisation)');
+    if (missing.length === 0) return;
+    trackingHealthAlertShown = true;
+    const buttons: { text: string; style?: 'cancel'; onPress?: () => void }[] = [{ text: 'Later', style: 'cancel' }];
+    if (!health?.batteryUnrestricted && LocationTracking?.openBatteryOptimizationSettings) {
+      buttons.push({ text: 'Battery Settings', onPress: () => void LocationTracking.openBatteryOptimizationSettings().catch(() => Linking.openSettings()) });
+    }
+    if (!health?.backgroundLocation) {
+      buttons.push({ text: 'App Settings', onPress: () => Linking.openSettings() });
+    }
+    Alert.alert(
+      'Live tracking may stop',
+      `Live tracking can stop when the phone is locked or the app is closed. Please turn on:\n\n${missing.map((item, index) => `${index + 1}. ${item}`).join('\n')}`,
+      buttons,
+    );
+  } catch (error) {
+    devLog('Tracking settings check failed', error);
+  }
+};
+
 const showAndroidSettingsGuide = () =>
   new Promise<void>(resolve => {
     Alert.alert(
@@ -198,7 +234,7 @@ const canCaptureNow = () => {
   if (!state.active) return false;
   if (!state.lastCapturedAt) return true;
 
-  return Date.now() - new Date(state.lastCapturedAt).getTime() >= LOCATION_SYNC_INTERVAL_MS;
+  return Date.now() - new Date(state.lastCapturedAt).getTime() >= LOCATION_SYNC_INTERVAL_MS - CAPTURE_ALLOWANCE_MS;
 };
 
 const captureIosLocation = async (force = false) => {
@@ -329,6 +365,7 @@ export const startLocationTrackingAfterPunchIn = async (userData?: unknown, toke
     try {
       await LocationTracking.startLocationTrackingAfterPunchIn(userData || {}, authToken);
       devLog('Punch-in tracking started');
+      void warnIfTrackingSettingsMissing();
       return true;
     } finally {
       starting = false;

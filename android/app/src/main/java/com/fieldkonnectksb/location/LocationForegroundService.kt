@@ -18,11 +18,16 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.fieldkonnect.ksb.MainActivity
 import com.fieldkonnect.ksb.R
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import org.json.JSONArray
@@ -39,6 +44,18 @@ class LocationForegroundService : Service() {
   private lateinit var workerHandler: Handler
   private val mainHandler = Handler(Looper.getMainLooper())
   private var running = false
+  private var updatesRequested = false
+
+  // Fused location updates are what keep the feed going while the phone sleeps: Android delivers
+  // them to a location foreground service even in Doze, where a plain Handler timer stops ticking
+  // (it runs on uptime, which does not advance in deep sleep). The Handler stays as a backup.
+  private val locationCallback = object : LocationCallback() {
+    override fun onLocationResult(result: LocationResult) {
+      val location = result.lastLocation ?: return
+      if (!LocationStorage.isActive(this@LocationForegroundService) || !isCaptureDue()) return
+      onLocationCaptured(location)
+    }
+  }
 
   private data class ApiResponse(
     val code: Int,
@@ -92,6 +109,7 @@ class LocationForegroundService : Service() {
   override fun onDestroy() {
     running = false
     mainHandler.removeCallbacksAndMessages(null)
+    stopLocationUpdates()
     workerThread.quitSafely()
     super.onDestroy()
   }
@@ -127,6 +145,7 @@ class LocationForegroundService : Service() {
     if (!running) {
       running = true
       captureLocation(force = true)
+      startLocationUpdates()
       scheduleNextCapture()
     }
     return true
@@ -136,6 +155,7 @@ class LocationForegroundService : Service() {
     Log.d(TAG, "Punch-out tracking stopped")
     running = false
     mainHandler.removeCallbacksAndMessages(null)
+    stopLocationUpdates()
     syncPendingLocations(stopIfInactive = false) {
       LocationStorage.setActive(this, false)
       stopForeground(STOP_FOREGROUND_REMOVE)
@@ -174,10 +194,37 @@ class LocationForegroundService : Service() {
     }, LOCATION_SYNC_INTERVAL_MS)
   }
 
+  /** A point is due once the interval has passed, less a small allowance: the last-captured time
+   *  is stamped a few seconds after the timer fires, so a strict check skipped every other tick
+   *  and points landed at twice the interval. */
+  private fun isCaptureDue(): Boolean =
+    System.currentTimeMillis() - LocationStorage.lastCapturedAt(this) >= LOCATION_SYNC_INTERVAL_MS - CAPTURE_ALLOWANCE_MS
+
+  @android.annotation.SuppressLint("MissingPermission")
+  private fun startLocationUpdates() {
+    if (updatesRequested || !hasLocationPermission()) return
+    val request = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, LOCATION_SYNC_INTERVAL_MS)
+      .setMinUpdateIntervalMillis(LOCATION_SYNC_INTERVAL_MS - CAPTURE_ALLOWANCE_MS)
+      .setWaitForAccurateLocation(false)
+      .build()
+    try {
+      fusedLocationClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
+      updatesRequested = true
+    } catch (error: Exception) {
+      Log.e(TAG, "Location updates could not start", error)
+    }
+  }
+
+  private fun stopLocationUpdates() {
+    if (!updatesRequested) return
+    fusedLocationClient.removeLocationUpdates(locationCallback)
+    updatesRequested = false
+  }
+
   private fun captureLocation(force: Boolean) {
     if (!LocationStorage.isActive(this)) return
-    val elapsed = System.currentTimeMillis() - LocationStorage.lastCapturedAt(this)
-    if (!force && elapsed < LOCATION_SYNC_INTERVAL_MS) return
+    if (!force && !isCaptureDue()) return
+    startLocationUpdates()
 
     if (!hasLocationPermission()) {
       Log.e(TAG, "Location permission missing; cannot capture")
@@ -193,7 +240,7 @@ class LocationForegroundService : Service() {
         } else {
           fusedLocationClient.lastLocation
             .addOnSuccessListener { lastLocation ->
-              if (lastLocation != null) {
+              if (lastLocation != null && isFresh(lastLocation)) {
                 onLocationCaptured(lastLocation)
               } else {
                 Log.e(TAG, "Location capture returned empty location")
@@ -226,6 +273,10 @@ class LocationForegroundService : Service() {
     syncPendingLocations(stopIfInactive = false)
   }
 
+  /** A cached fix is only used when it is recent; an old one would be stored with the current time. */
+  private fun isFresh(location: Location): Boolean =
+    SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos <= MAX_CACHED_FIX_AGE_MS * 1_000_000L
+
   private fun isMockLocation(location: Location): Boolean =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       location.isMock
@@ -235,8 +286,14 @@ class LocationForegroundService : Service() {
     }
 
   private fun syncPendingLocations(stopIfInactive: Boolean, onComplete: (() -> Unit)? = null) {
+    // Keep the CPU awake until the upload finishes, so a point captured while the phone sleeps is
+    // sent now instead of waiting for the screen to come on. Released in finish, or by the timeout.
+    val wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
+      .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "FieldKonnect:LocationSync")
+      .apply { setReferenceCounted(false); acquire(SYNC_WAKE_LOCK_MS) }
     workerHandler.post {
       val finish = {
+        if (wakeLock.isHeld) wakeLock.release()
         if (stopIfInactive && !LocationStorage.isActive(this)) stopSelf()
         onComplete?.let { callback -> mainHandler.post(callback) }
       }
@@ -339,9 +396,10 @@ class LocationForegroundService : Service() {
   private fun hasLocationPermission(): Boolean {
     val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
     val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-    val background = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
-      ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
-    return (fine || coarse) && background
+    // "While using the app" is enough here: this location foreground service is started from the
+    // app on screen at punch-in, which Android lets read location in the background. Requiring
+    // "Allow all the time" as well silently skipped every point for users who had not chosen it.
+    return fine || coarse
   }
 
   private fun isOnline(): Boolean {
@@ -404,7 +462,10 @@ class LocationForegroundService : Service() {
     private const val BASE_URL = "https://app.ksbindia.co.in/FieldKonnect_API/"
     private const val CHANNEL_ID = "fieldkonnect_live_location"
     private const val NOTIFICATION_ID = 9301
-    private const val LOCATION_SYNC_INTERVAL_MS = 7 * 60 * 1000L
+    private const val LOCATION_SYNC_INTERVAL_MS = 12 * 60 * 1000L
+    private const val CAPTURE_ALLOWANCE_MS = 90 * 1000L
+    private const val MAX_CACHED_FIX_AGE_MS = 5 * 60 * 1000L
+    private const val SYNC_WAKE_LOCK_MS = 60 * 1000L
     private const val LOG_BODY_LIMIT = 500
 
     const val ACTION_START = "com.fieldkonnect.ksb.location.START"
