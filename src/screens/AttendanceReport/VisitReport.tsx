@@ -18,6 +18,7 @@ import axios from 'axios';
 import store from '../../components/redux/Store';
 import axiosClient from '../../api/AxiosClient';
 import useLocationHook from '../../api/hooks/uselocationhook';
+import VoiceInputButton, { useVoiceLanguage, VoiceLanguageToggle } from '../../components/VoiceInput';
 
 interface VisitReportProps {
   navigation: any;
@@ -34,6 +35,12 @@ const VisitReport: React.FC<VisitReportProps> = ({ navigation, route }) => {
   const [activeCheckin, setActiveCheckin] = useState<any>(null);
   const [activeCheckinLoading, setActiveCheckinLoading] = useState(false);
   const [description, setDescription] = useState('');
+  // Voice typing: the remark text before the mic was tapped, and (iOS) what is heard so far.
+  const [voiceLanguage, setVoiceLanguage] = useVoiceLanguage();
+  const [voiceBase, setVoiceBase] = useState<string | null>(null);
+  const [voicePartial, setVoicePartial] = useState('');
+  const joinRemark = (base: string, spoken: string) =>
+    spoken ? (base.trim() ? `${base.trimEnd()} ${spoken}` : spoken) : base;
   const [visitType, setVisitType] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   console.log(checkin_id, 'checkin_idcheckin_idcheckin_id');
@@ -261,18 +268,40 @@ const VisitReport: React.FC<VisitReportProps> = ({ navigation, route }) => {
 
         {/* Description */}
         <View style={{ marginTop: rw(24) }}>
-          <AppText size={14} color="#000" family="InterBold">
-            Description / Remarks *
-          </AppText>
-          <TextInput
-            style={[styles.todayInput, { marginTop: rw(8), minHeight: 120 }]}
-            placeholder="Enter details of the visit..."
-            placeholderTextColor="#718096"
-            multiline
-            numberOfLines={6}
-            value={description}
-            onChangeText={setDescription}
-          />
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <AppText size={14} color="#000" family="InterBold">
+              Description / Remarks *
+            </AppText>
+            <VoiceLanguageToggle value={voiceLanguage} onChange={setVoiceLanguage} />
+          </View>
+          <View style={{ marginTop: rw(8) }}>
+            <TextInput
+              style={[styles.todayInput, { minHeight: 120, paddingRight: rw(60), paddingBottom: rw(16), textAlignVertical: 'top' }]}
+              placeholder="Enter details of the visit, or tap the mic to speak..."
+              placeholderTextColor="#718096"
+              multiline
+              numberOfLines={6}
+              editable={voiceBase === null}
+              value={voiceBase !== null ? joinRemark(voiceBase, voicePartial) : description}
+              onChangeText={setDescription}
+            />
+            <View style={{ position: 'absolute', right: rw(10), bottom: rw(10) }}>
+              <VoiceInputButton
+                language={voiceLanguage}
+                onListeningChange={listening => {
+                  setVoicePartial('');
+                  setVoiceBase(listening ? description : null);
+                }}
+                onPartial={setVoicePartial}
+                onText={text => setDescription(previous => joinRemark(previous, text))}
+              />
+            </View>
+          </View>
+          {voiceBase !== null && (
+            <AppText size={12} color="#E53935" style={{ marginTop: rw(6) }}>
+              Listening... tap the mic again to stop.
+            </AppText>
+          )}
         </View>
 
         {/* Submit Button */}

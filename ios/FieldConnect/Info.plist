@@ -45,6 +45,10 @@
 	<string>Location tracking starts after punch-in and stops after punch-out. It is used for attendance and field activity tracking.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
 	<string>Location tracking starts after punch-in and stops after punch-out. It is used for attendance and field activity tracking.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>KSB-AAROH uses the microphone only when you tap the mic button to type a visit remark by voice.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>KSB-AAROH turns your spoken visit remark into text when you tap the mic button.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>KSB-AAROH uses your location for attendance, visit locations, and field activity tracking while you are punched in.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
